@@ -213,5 +213,158 @@ barplot(CC, showCategory = 6, title = "GO: Cellular Component Enrichment")
 cnetplot(CC, cex_label_category=1, colorEdge=T, cex_label_gene=1) + ggtitle("GO: Cellular Component Enrichment cnetplot")
 
 ```
+#limma
+```{r, fig.height=8, fig.width=10}
+counts <- as.matrix(data)
 
+limma_dge <- DGEList(counts = counts, group= group ) #DGEList-object contains a matrix of counts with rows associated with genes and nine columns associated with the individual samples in the experiment.
+# Calcolare i fattori di normalizzazione (TMM)
+limma_dge <- calcNormFactors(limma_dge) #Normalising gene expression distributions Normalisation is required to ensure that the expression distributions of each sample are similar across the entire experiment.
+
+# Trasformazione voom
+v <- voom(limma_dge, contr.matrix, plot=TRUE) #modello lineare ai dati normalizzati per RNA-Seq.
+
+
+# Usa v$E (log2-counts normalizzate) per PCA
+pca <- prcomp(t(v$E), scale. = TRUE)
+
+
+# Fit del modello lineare
+fit <- lmFit(v, contr.matrix) #lmFit() stima i coefficienti del modello lineare per ciascun gene
+
+# Applicare la correzione empirica Bayes
+#La funzione eBayes() applica una correzione empirica bayesiana per stabilizzare le stime della varianza.
+efit <- eBayes(fit)
+plotSA(efit, main="Final model: Mean-variance trend")
+
+
+res_limma <- topTable(efit, number=Inf, adjust="BH")
+
+res_limma_up <- res_limma[(!is.na(res_limma$adj.P.Val) & res_limma$logFC > 0), ] #9113
+res_limma_down <- res_limma[(!is.na(res_limma$adj.P.Val) & res_limma$logFC < 0), ] #8534
+```
+
+#EdgeR
+```{r}
+
+dge <- DGEList(counts = data, group = group)
+# keep <- filterByExpr(dge)
+# dge <- dge[keep, , keep.lib.sizes=FALSE]
+dge2 <- calcNormFactors(dge)
+plotMDS(dge2, col=as.numeric(group), main="MDS Plot")
+dge3 <- estimateDisp(dge2, contr.matrix)
+
+
+# Log-transform dei CPM normalizzati (aggiungi pseudocount)
+logCPM <- cpm(dge3, log=TRUE, prior.count = 1)
+
+# PCA
+pca_edg <- prcomp(t(logCPM), scale. = TRUE)
+
+
+# Esegui il test esatto per la differenza tra le due condizioni
+et_tumov <- exactTest(dge3, pair = c("Control", "Tumor"))
+
+# Visualizza i risultati, ordinati per significatività statistica
+results_tumov <- topTags(et_tumov, n = Inf)$table  # `n = Inf` per visualizzare tutti i risultati
+
+edge_up <- results_tumov[(results_tumov$logFC) > 0, ] #10791
+edge_down <- results_tumov[(results_tumov$logFC) < 0, ] #6856
+```
+
+
+
+
+```{r}
+edge_up <- subset(results_tumov, logFC > 0)
+edge_down <- subset(results_tumov, logFC < 0)
+
+deseq_up <- subset(res, log2FoldChange > 0)
+deseq_down <- subset(res, log2FoldChange < 0)
+
+limma_up <- subset(res_limma, logFC > 0)
+limma_down <- subset(res_limma, logFC < 0)
+
+
+edge_up <- rownames(edge_up)
+edge_up <- edge_up[!is.na(edge_up)]
+
+edge_down <- rownames(edge_down)
+edge_down <- edge_down[!is.na(edge_down)]
+"PAX8" %in% edge_up
+
+
+deseq_up <- deseq_up$gene
+deseq_up <- deseq_up[!is.na(deseq_up)]
+
+deseq_down <- deseq_down$gene
+deseq_down <- deseq_down[!is.na(deseq_down)]
+"PAX8" %in% deseq_up
+
+limma_up <- rownames(limma_up)
+limma_up <- limma_up[!is.na(limma_up)]
+limma_down <- rownames(limma_down)
+limma_down <- limma_down[!is.na(limma_down)]
+"PAX8" %in% limma_up
+
+# Creare un diagramma di Venn
+venn.plot_up_total <- draw.triple.venn(
+  area1 = length(deseq_up),
+  area2 = length(edge_up),
+  area3 = length(limma_up),
+  n12 = length(intersect(deseq_up, edge_up)),
+  n23 = length(intersect(edge_up, limma_up)),
+  n13 = length(intersect(deseq_up, limma_up)),
+  n123 = length(Reduce(intersect, list(deseq_up, edge_up, limma_up))),
+  category = c("DeSeq2", "EdgeR", "limma"),
+  fill = c("#0073C2FF", "#EFC000FF", "#CD534CFF"),
+  lty = "blank",
+  cex = 1.5,
+  cat.cex = 1.2,
+main = "Venn Diagram: Total Up regolated Genes")
+
+
+grid.draw(venn.plot_up_total)
+
+
+venn.plot_down_total <- draw.triple.venn(
+  area1 = length(deseq_down),
+  area2 = length(edge_down),
+  area3 = length(limma_down),
+  n12 = length(intersect(deseq_down, edge_down)),
+  n23 = length(intersect(edge_down, limma_down)),
+  n13 = length(intersect(deseq_down, limma_down)),
+  n123 = length(Reduce(intersect, list(deseq_down, edge_down, limma_down))),
+  category = c("DeSeq2", "EdgeR", "limma"),
+  fill = c("#0073C2FF", "#EFC000FF", "#CD534CFF"),
+  lty = "blank",
+  cex = 1.5,
+  cat.cex = 1.2,
+ main = "Venn Diagram: Total Down regolated Genes")
+
+grid.draw(venn.plot_down_total)
+```
+
+```{r}
+BiocManager::install("STRINGdb")
+library(STRINGdb)
+
+gene_pathway_list
+gene_pathway
+gene_df <- data.frame(gene = gene_pathway)
+
+#Inizializzare STRINGdb: specificare la specie (specie = 9606 per Homo sapiens)
+string_db <- STRINGdb$new(
+  version = "11.5",
+  species = 9606,
+  score_threshold = 400,
+  input_directory = ""
+)
+#Mappa i geni su STRING
+mapped_genes <- string_db$map(gene_df, "gene", removeUnmappedRows = TRUE)
+#Visualizza la rete PPI (interazioni)
+string_db$plot_network(mapped_genes$STRING_id)
+
+
+```
 
