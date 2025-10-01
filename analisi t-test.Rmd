@@ -1,0 +1,82 @@
+---
+title: "rtqpcr script"
+output: html_document
+date: "2025-09-15"
+---
+# The rtpcr package can be installed and loaded using
+
+```{r}
+install.packages("rtpcr")
+library(rtpcr)
+```
+
+# read_excel
+
+```{r}
+Sample_1_pre_e_post <- read_excel("W:/Michela_risultati ovario/Analisi in R/Sample 1 pre e post.xlsx")
+View(Sample_1_pre_e_post)
+```
+
+# Data analysis under two conditions
+
+```{r}
+Results_Sample8 <- qpcrTTEST(Sample_8_pre_e_post, 
+          numberOfrefGenes = 1,
+          paired = T, 
+          var.equal = T,
+          p.adj = "none")
+```
+
+## Errore in log2(x$E) : argomento non-numerico per una funzione matematica
+
+
+```{r}
+str(Sample_8_pre_e_post_without1col$Ct) #controllare che oggetto è (x$Ct)
+class(Sample_8_pre_e_post_without1col$Ct) #in alternativa
+```
+
+# Eliminare prima colonna da file excel
+
+```{r}
+Sample_8_pre_e_post_without1col <- Sample_8_pre_e_post[ , -1]
+
+```
+
+# Trasformare colonna Ct da "character" a "numeric"
+
+```{r}
+Sample_8_pre_e_post$Ct <- as.numeric(Sample_8_pre_e_post$Ct)
+class(Sample_8_pre_e_post$Ct) #per ricontrollare
+```
+
+# Salvare il file
+
+```{r}
+setwd("~/Analisi per Michela")
+write.csv(Results_Sample8 , file = "Results_Sample8 .csv", row.names = FALSE)
+```
+
+
+
+```{r}
+
+```
+
+
+
+```{r}
+
+```
+
+
+
+```{r}
+
+```
+
+
+
+```{r}
+
+```
+
